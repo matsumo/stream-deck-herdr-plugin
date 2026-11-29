@@ -93,3 +93,24 @@ test("other platforms are a no-op", async () => {
   await createTerminalActivator({ run, platform: "win32" }).activate();
   expect(calls).toHaveLength(0);
 });
+
+test("HERDR_DECK_TERMINAL_CMD overrides the platform default via the shell", async () => {
+  const calls: string[][] = [];
+  const run: RunFn = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return "";
+  };
+  const cmd = "  gdbus call --session --dest org.gnome.Shell --method x.y 'hello world'  ";
+  await createTerminalActivator({ run, platform: "linux", command: cmd }).activate();
+  expect(calls).toEqual([["/bin/sh", "-c", cmd.trim()]]);
+});
+
+test("blank HERDR_DECK_TERMINAL_CMD falls back to the platform default", async () => {
+  const calls: string[][] = [];
+  const run: RunFn = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return "";
+  };
+  await createTerminalActivator({ run, platform: "linux", command: "   " }).activate();
+  expect(calls[0]).toEqual(["wmctrl", "-a", "Ghostty"]);
+});

@@ -234,13 +234,85 @@ options.
 | Env var | Default | Purpose |
 |---------|---------|---------|
 | `HERDR_DECK_TERMINAL_APP` | `iTerm` (macOS) / `Ghostty` (Linux) | On macOS: AppleScript name of the terminal app that hosts herdr (`Terminal`, `Ghostty`, `WezTerm`, …). On Linux: window name/title matched by `wmctrl -a` (falling back to `xdotool search --name … windowactivate`). |
+| `HERDR_DECK_TERMINAL_CMD` | unset | Shell command run to raise the terminal, overriding the built-in behaviour. Useful on Wayland, where `wmctrl`/`xdotool` cannot raise native windows. |
 | `HERDR_DECK_HERDR_BIN` | `herdr` | Absolute path or command name for the herdr CLI, for when it is not on the `PATH` inherited by the plugin. |
 
 On Linux, the plugin prepends `~/.local/bin`, `/usr/local/bin`, `/usr/bin`,
-`/bin`, and `/snap/bin` to `PATH` before calling `herdr`. Terminal raising needs
-`wmctrl` or `xdotool`; if neither is installed (or on Wayland, where X11 tools
-may be blocked) the plugin silently skips raising the window and still focuses
-the herdr pane.
+`/bin`, and `/snap/bin` to `PATH` before calling `herdr`. Terminal raising uses
+`wmctrl` or `xdotool` by default; if neither is installed (or on Wayland, where
+X11 tools cannot raise native windows) set `HERDR_DECK_TERMINAL_CMD` instead.
+
+### Wayland (GNOME): raising the terminal
+
+Wayland blocks `wmctrl`/`xdotool` from raising native windows, so use the
+[Activate Window By Title](https://extensions.gnome.org/extension/5021/activate-window-by-title/)
+GNOME extension and point `HERDR_DECK_TERMINAL_CMD` at its D-Bus method.
+
+1. Install and enable the extension (GNOME 45–51), then verify it can see the
+   Ghostty window:
+
+   ```bash
+   gdbus call --session --dest org.gnome.Shell \
+     --object-path /de/lucaswerkmeister/ActivateWindowByTitle \
+     --method de.lucaswerkmeister.ActivateWindowByTitle.activateByWmClass \
+     'com.mitchellh.ghostty'
+   ```
+
+   It should print `(true,)`. If `false`, find the correct WM_CLASS in Looking
+   Glass (`Alt`+`F2`, `lg`):
+
+   ```js
+   global.get_window_actors().map(a => a.get_meta_window()).map(w => w.get_wm_class())
+   ```
+
+2. Set the command in the environment that launches OpenDeck. For a
+   desktop-launched OpenDeck, add it to `~/.config/environment.d/` and log in
+   again:
+
+   ```sh
+   # ~/.config/environment.d/herdr-deck.conf
+   HERDR_DECK_TERMINAL_CMD=gdbus call --session --dest org.gnome.Shell --object-path /de/lucaswerkmeister/ActivateWindowByTitle --method de.lucaswerkmeister.ActivateWindowByTitle.activateByWmClass com.mitchellh.ghostty
+   ```
+
+   Or launch OpenDeck from a terminal for a one-off test:
+
+   ```bash
+   HERDR_DECK_TERMINAL_CMD='gdbus call --session --dest org.gnome.Shell \
+     --object-path /de/lucaswerkmeister/ActivateWindowByTitle \
+     --method de.lucaswerkmeister.ActivateWindowByTitle.activateByWmClass \
+     com.mitchellh.ghostty' opendeck
+   ```
+
+3. Restart OpenDeck. Pressing an Agent Slot now focuses the herdr pane and
+   raises Ghostty.
+
+`activateByWmClass` targets the first Ghostty window, which is the wrong one when
+you have several. Instead, give the herdr window a temporary unique title, then
+activate by that exact title and restore it:
+
+```sh
+# ~/.config/environment.d/herdr-deck.conf
+HERDR_DECK_TERMINAL_CMD="herdr terminal title set herdr-deck-activate >/dev/null && sleep 0.1 && gdbus call --session --dest org.gnome.Shell --object-path /de/lucaswerkmeister/ActivateWindowByTitle --method de.lucaswerkmeister.ActivateWindowByTitle.activateByTitle herdr-deck-activate && herdr terminal title clear >/dev/null"
+```
+
+`herdr terminal title set` marks the window that hosts herdr (the title is
+restored by `clear`), so the deck always raises that window rather than another
+Ghostty window. If you only ever have one Ghostty window, the simpler
+`activateByWmClass com.mitchellh.ghostty` command above is fine.
+
+As a fallback for multiple windows of the same class, you can make the extension
+prefer the most recently used one:
+
+```bash
+gdbus call --session --dest org.gnome.Shell \
+  --object-path /de/lucaswerkmeister/ActivateWindowByTitle \
+  --method de.lucaswerkmeister.ActivateWindowByTitle.setSortOrder \
+  'highest_user_time'
+```
+
+`HERDR_DECK_TERMINAL_CMD` is executed with `/bin/sh -c` (no shell on Windows),
+so treat it as trusted configuration. It takes precedence over
+`HERDR_DECK_TERMINAL_APP` and the built-in `wmctrl`/`xdotool` logic.
 
 ## How it works
 

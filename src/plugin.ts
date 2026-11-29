@@ -28,7 +28,11 @@ const herdr = createHerdrClient({
 });
 // Undefined app → platform default (macOS: iTerm, Linux: Ghostty); set
 // HERDR_DECK_TERMINAL_APP to override. On Linux the value is a window name.
-const terminal = createTerminalActivator({ app: process.env.HERDR_DECK_TERMINAL_APP });
+// HERDR_DECK_TERMINAL_CMD, when set, runs instead of any built-in raising.
+const terminal = createTerminalActivator({
+  app: process.env.HERDR_DECK_TERMINAL_APP,
+  command: process.env.HERDR_DECK_TERMINAL_CMD,
+});
 
 // Slots per page follow the placed keys: a Mini (slots 0–4) pages by 5, an MK.2
 // with eight slots (0–7) pages by 8. Before the first key appears we assume the

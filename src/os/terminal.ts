@@ -50,13 +50,28 @@ function isMissing(e: unknown): boolean {
 // Linux: wmctrl, falling back to xdotool, matched by window title. On Wayland
 // these X11 tools may not be able to raise a window; a missing tool is treated
 // as "feature unavailable" and never retried, so failures stay quiet.
+//
+// `command`, when set (HERDR_DECK_TERMINAL_CMD), overrides the platform default
+// entirely. It is run through the system shell so users can wire a Wayland
+// helper (e.g. the Activate Window By Title GNOME extension) with quoting.
 export function createTerminalActivator(
-  opts: { run?: RunFn; app?: string; platform?: NodeJS.Platform } = {},
+  opts: { run?: RunFn; app?: string; platform?: NodeJS.Platform; command?: string } = {},
 ): TerminalActivator {
   const run = opts.run ?? defaultRun;
   const platform = opts.platform ?? process.platform;
   const configured = opts.app?.trim();
   const app = configured ? configured : defaultTerminalApp(platform);
+
+  const custom = opts.command?.trim();
+  if (custom) {
+    const win = platform === "win32";
+    const shell = win ? "cmd.exe" : "/bin/sh";
+    return {
+      async activate() {
+        await run(shell, [win ? "/c" : "-c", custom]);
+      },
+    };
+  }
 
   if (platform === "darwin") {
     return {
