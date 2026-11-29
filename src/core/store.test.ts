@@ -114,6 +114,21 @@ test("page clamps when the agent list shrinks", async () => {
   expect(store.getState().page).toBe(0);
 });
 
+test("pageSize getter controls paging and repage re-clamps", async () => {
+  let size = 8;
+  const store = createAgentStore({ fetchAgents: async () => six, pageSize: () => size });
+  await store.pollNow(); // 6 agents fit in 8 -> single page
+  store.nextPage();
+  expect(store.getState().page).toBe(0);
+  size = 3; // 6 agents -> 2 pages
+  await store.pollNow();
+  store.nextPage();
+  expect(store.getState().page).toBe(1);
+  size = 8;
+  store.repage();
+  expect(store.getState().page).toBe(0);
+});
+
 test("reset wipes to unhealthy and discards a fetch that was in flight", async () => {
   let release: (v: RawAgent[]) => void = () => {};
   let calls = 0;

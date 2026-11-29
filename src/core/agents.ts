@@ -62,12 +62,19 @@ export function visibleAgents(agents: Agent[]): Agent[] {
 // pin lands on slot 1, the second next to it, …), kept visible even when idle;
 // then the rest with idle agents hidden. `pinned` is a list of paneIds; stale
 // pins (agent gone) are skipped.
+//
+// Fallback: if that would leave the deck completely empty (nothing pinned and
+// every agent idle), show the idle agents instead. An all-idle fleet is common
+// (e.g. just after starting herdr) and an all-black deck looks broken.
 export function orderForDisplay(all: Agent[], pinned: string[]): Agent[] {
   const pinnedSet = new Set(pinned);
   const pinnedAgents = pinned
     .map((id) => all.find((a) => a.paneId === id))
     .filter((a): a is Agent => a !== undefined);
   const rest = visibleAgents(all.filter((a) => !pinnedSet.has(a.paneId)));
+  if (pinnedAgents.length === 0 && rest.length === 0) {
+    return all.filter((a) => !pinnedSet.has(a.paneId));
+  }
   return [...pinnedAgents, ...rest];
 }
 

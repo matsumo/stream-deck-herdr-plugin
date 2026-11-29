@@ -24,6 +24,8 @@ export class PagerAction extends SingletonAction {
     private readonly store: AgentStore,
     private readonly herdr: HerdrClient,
     private readonly terminal: TerminalActivator,
+    // Slots per page, derived from the placed Agent Slot keys.
+    private readonly getPageSize: () => number = () => PAGE_SIZE,
   ) {
     super();
   }
@@ -62,7 +64,7 @@ export class PagerAction extends SingletonAction {
         ? renderAttentionSvg({ count: attention.length, attention: worstAttention(agents) })
         : renderPagerSvg({
             page,
-            total: pageCount(agents.length, PAGE_SIZE),
+            total: pageCount(agents.length, this.getPageSize()),
             attention: null,
             count: 0,
           });

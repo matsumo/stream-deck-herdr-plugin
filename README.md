@@ -1,6 +1,7 @@
 # herdr agents — Stream Deck plugin
 
-Live [herdr](https://herdr.dev) agent status on your Elgato Stream Deck.
+Live [herdr](https://herdr.dev) agent status on your Stream Deck, via the Elgato
+Stream Deck app (macOS) or [OpenDeck](https://github.com/nekename/OpenDeck) (Linux).
 
 See which of your AI coding agents are running, busy, blocked, or finished — at a
 glance, on physical keys. Press a key to jump straight to that agent's pane and
@@ -28,7 +29,8 @@ agent that's waiting on you.
 - **Active notifications.** When an agent flips to `blocked` or `done` you get a
   herdr notification with a sound (`request` / `done`) and the key flashes — even
   when you're not looking at the deck.
-- **Idle agents are hidden** so the deck only shows agents that matter.
+- **Idle agents are hidden** so the deck only shows agents that matter. When
+  every agent is idle, they are shown instead so the deck is never all-black.
 - **Instant updates.** Refreshes on herdr socket events (push), with a slow
   safety-net poll as a backstop — no busy 1-second polling.
 
@@ -39,31 +41,60 @@ agent that's waiting on you.
 | working  | orange     | ●     | running now        |
 | blocked  | red        | ▲     | wants you          |
 | done      | green      | ✓     | finished, unseen   |
-| idle     | grey       | ○     | waiting (hidden)   |
+| idle     | grey       | ○     | waiting (hidden unless all idle) |
 | unknown  | near-black | ·     | —                  |
 | empty    | black      |       | no agent in slot   |
 
 ## Tested on
 
-- **Stream Deck Mini** (6 keys)
+- **Stream Deck Mini** (6 keys) and **Stream Deck MK.2** (15 keys)
 - macOS 26 (Apple Silicon)
 - Elgato Stream Deck app **7.4.2**
+- Linux with **OpenDeck** (system Node.js 20+)
 - **herdr 0.8.0**
 
-The plugin is keypad-only and works on any Stream Deck model with keys. The
-default layout assumes the 6-key Mini, but you can place the two actions on a
-deck of any size.
+The plugin is keypad-only and works on any Stream Deck model with keys. It pages
+by the number of Agent Slot keys you place, so no deck-size setting is needed.
 
 ## Requirements
 
-- macOS 12 or newer
-- [Elgato Stream Deck](https://www.elgato.com/stream-deck) app 7.1+
+- macOS 12+ with the [Elgato Stream Deck](https://www.elgato.com/stream-deck)
+  app 7.1+, **or** Linux with [OpenDeck](https://github.com/nekename/OpenDeck)
+- [Node.js](https://nodejs.org) 20 or newer on the `PATH` (OpenDeck runs Node
+  plugins with the system `node`)
 - [herdr](https://herdr.dev) 0.8.0+ installed and running (`herdr` on your `PATH`)
 - To build from source: [Bun](https://bun.sh) and Node.js 24
 
 ## Install
 
-### From source
+### Linux (OpenDeck)
+
+OpenDeck already supports Stream Deck Node.js plugins, so the build output can be
+linked straight into its plugins directory. You need Node.js 20+ on the `PATH`
+OpenDeck inherits (check with `node --version`).
+
+```bash
+git clone https://github.com/timvdhoorn/stream-deck-herdr-plugin.git
+cd stream-deck-herdr-plugin
+bun install
+bun run build
+
+# OpenDeck plugin directory (standard install)
+mkdir -p ~/.config/opendeck/plugins
+ln -s "$PWD/dev.timvdhoorn.herdr-agents.sdPlugin" ~/.config/opendeck/plugins/
+
+# Restart OpenDeck to pick up the plugin
+killall opendeck 2>/dev/null; opendeck &
+```
+
+The plugin folder ships a `manifest.linux.json` platform override, which OpenDeck
+merges on Linux (the main `manifest.json` stays macOS-valid for the Elgato app).
+
+For the Flatpak build, use
+`~/.var/app/me.amankhanna.opendeck/config/opendeck/plugins/` instead. Plugin logs
+are written to `~/.local/share/opendeck/logs/plugins/`.
+
+### macOS (Elgato Stream Deck)
 
 ```bash
 git clone https://github.com/timvdhoorn/stream-deck-herdr-plugin.git
@@ -77,7 +108,7 @@ bunx streamdeck link dev.timvdhoorn.herdr-agents.sdPlugin
 bunx streamdeck restart dev.timvdhoorn.herdr-agents
 ```
 
-### As a packaged plugin
+### As a packaged plugin (macOS)
 
 Produce a double-clickable `.streamDeckPlugin` installer:
 
@@ -91,23 +122,33 @@ install into the Stream Deck app.
 
 ## Layout & usage
 
-In the Stream Deck app, drag the two actions from the **herdr** category onto
-your keys. The recommended 6-key Mini layout:
+In the Stream Deck app (or OpenDeck), drag the two actions from the **herdr**
+category onto your keys. The page size follows the number of **Agent Slot** keys
+you place, so both the 6-key Mini and the 15-key MK.2 work without configuration.
+
+Stream Deck MK.2 (8 slots + pager):
 
 ```
-[ Agent Slot 0 ][ Agent Slot 1 ][ Agent Slot 2 ]
-[ Agent Slot 3 ][ Agent Slot 4 ][    Pager      ]
+[ Slot 0 ][ Slot 1 ][ Slot 2 ][ Slot 3 ][ Slot 4 ]
+[ Slot 5 ][ Slot 6 ][ Slot 7 ][ Pager  ][        ]
 ```
 
-- **Agent Slot** — set its `slotIndex` (0–4) in the Property Inspector. Each slot
+Stream Deck Mini (5 slots + pager):
+
+```
+[ Slot 0 ][ Slot 1 ][ Slot 2 ]
+[ Slot 3 ][ Slot 4 ][ Pager  ]
+```
+
+- **Agent Slot** — set its `slotIndex` (0–7) in the Property Inspector. Each slot
   shows one agent.
   - *Short press* → focus that agent's pane + raise the terminal.
   - *Long press* → pin/unpin the agent.
 - **Pager** — jumps to the next agent needing attention, or pages the grid when
-  none do.
+  none do. Pages hold as many agents as you have Agent Slot keys.
 
-Prefer a flat, no-paging layout? Place six **Agent Slot** keys (`slotIndex` 0–5)
-and skip the pager.
+Prefer a flat, no-paging layout? Place eight **Agent Slot** keys (`slotIndex`
+0–7) on an MK.2 (or five, `0–4`, on a Mini) and skip the pager.
 
 ## Remote herdr over SSH
 
@@ -172,10 +213,10 @@ restart needed.
 |---------|-------------|
 | Step 1's verify asks for a password | The key isn't installed — rerun `ssh-copy-id`. |
 | Verify asks "authenticity of host …?" | Host key not yet trusted: answer `yes` once by hand; the plugin never gets this prompt. |
-| Verify works only after a passphrase prompt | Passphrase-protected key. Either strip it (`ssh-keygen -p`, empty new passphrase) or load it into the agent (`ssh-add --apple-use-keychain` + `UseKeychain yes` in `~/.ssh/config`). |
+| Verify works only after a passphrase prompt | Passphrase-protected key. Either strip it (`ssh-keygen -p`, empty new passphrase) or load it into the agent (`ssh-add`; on macOS add `--apple-use-keychain` + `UseKeychain yes` in `~/.ssh/config`). |
 | Verify prints extra text before `ok` | Harmless — the plugin tolerates shell-rc noise. |
-| Keys stay blank in remote mode | Check the plugin log (`~/Library/Logs/ElgatoStreamDeck/`, plugin has debug enabled) for `herdr connection:` and `tunnel:` lines — they name the failing step. |
-| Keys go blank when an agent finishes | Not a bug: idle agents are hidden by design. Long-press to pin one. |
+| Keys stay blank in remote mode | Check the plugin log (`~/Library/Logs/ElgatoStreamDeck/` on macOS, `~/.local/share/opendeck/logs/plugins/` on Linux; plugin has debug enabled) for `herdr connection:` and `tunnel:` lines — they name the failing step. |
+| Keys go blank when an agent finishes | Idle agents are hidden while other agents are active. Long-press to pin one; when every agent is idle they are all shown. |
 
 ### How it works
 
@@ -192,7 +233,14 @@ options.
 
 | Env var | Default | Purpose |
 |---------|---------|---------|
-| `HERDR_DECK_TERMINAL_APP` | `iTerm` | AppleScript name of the terminal app that hosts herdr. Set it to e.g. `Terminal`, `Ghostty`, or `WezTerm` so "press = focus" brings the right app to the front. |
+| `HERDR_DECK_TERMINAL_APP` | `iTerm` (macOS) / `Ghostty` (Linux) | On macOS: AppleScript name of the terminal app that hosts herdr (`Terminal`, `Ghostty`, `WezTerm`, …). On Linux: window name/title matched by `wmctrl -a` (falling back to `xdotool search --name … windowactivate`). |
+| `HERDR_DECK_HERDR_BIN` | `herdr` | Absolute path or command name for the herdr CLI, for when it is not on the `PATH` inherited by the plugin. |
+
+On Linux, the plugin prepends `~/.local/bin`, `/usr/local/bin`, `/usr/bin`,
+`/bin`, and `/snap/bin` to `PATH` before calling `herdr`. Terminal raising needs
+`wmctrl` or `xdotool`; if neither is installed (or on Wayland, where X11 tools
+may be blocked) the plugin silently skips raising the window and still focuses
+the herdr pane.
 
 ## How it works
 
@@ -209,8 +257,12 @@ keys.
 bun test                    # run the unit tests
 bunx tsc --noEmit           # type-check
 bun run build               # bundle to …/bin/plugin.js
-bun run watch               # rebuild + restart the plugin on change
+bun run watch               # macOS only: rebuild + restart via the Elgato CLI
 ```
+
+`bun run watch` drives the Elgato Stream Deck app, so it does not work with
+OpenDeck. On Linux, run `bun run build` and restart OpenDeck to reload the
+plugin.
 
 ## License
 

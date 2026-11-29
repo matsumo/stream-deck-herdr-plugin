@@ -2,6 +2,9 @@
 import type { Agent } from "./agents";
 import { ATTENTION_RANK } from "./status";
 
+// Fallback page size (Stream Deck Mini's five slots). At runtime the actions
+// derive the real size from how many Agent Slot keys are placed, so a 15-key
+// MK.2 with eight slots pages by eight while a Mini still pages by five.
 export const PAGE_SIZE = 5;
 
 export function pageCount(count: number, pageSize = PAGE_SIZE): number {

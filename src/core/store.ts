@@ -1,6 +1,10 @@
 // src/core/store.ts
 import { normalize, orderForDisplay, type Agent, type RawAgent } from "./agents";
-import { clampPage, pageCount } from "./pagination";
+import { clampPage, pageCount, PAGE_SIZE } from "./pagination";
+
+// Number of slots per page. A getter lets the actions adjust it at runtime to
+// the number of Agent Slot keys actually placed on the deck.
+export type PageSize = number | (() => number);
 
 // `healthy` is true only while the agent list reflects a successful fetch —
 // false initially and after a failure wipe, so consumers can tell "empty
@@ -12,6 +16,7 @@ export type AgentStore = {
   subscribe(fn: (s: StoreState) => void): () => void;
   setPage(next: number): void;
   nextPage(): void;
+  repage(): void;
   togglePin(paneId: string): void;
   isPinned(paneId: string): boolean;
   pollNow(): Promise<void>;
@@ -22,9 +27,12 @@ export type AgentStore = {
 
 export function createAgentStore(opts: {
   fetchAgents: () => Promise<RawAgent[]>;
-  pageSize?: number;
+  pageSize?: PageSize;
 }): AgentStore {
-  const pageSize = opts.pageSize ?? 5;
+  const size = (): number => {
+    const raw = typeof opts.pageSize === "function" ? opts.pageSize() : (opts.pageSize ?? PAGE_SIZE);
+    return Math.max(1, Math.floor(raw));
+  };
   let state: StoreState = { agents: [], page: 0, healthy: false };
   // Full normalized list (includes idle) so pinned-idle agents can resurface;
   // `pinned` is paneIds in pin order (in-memory, reset on plugin restart).
@@ -48,7 +56,7 @@ export function createAgentStore(opts: {
   // raw list + pins, clamping the page to the new length.
   const recompute = (extra: Partial<StoreState> = {}) => {
     const agents = orderForDisplay(allAgents, pinned);
-    set({ ...extra, agents, page: clampPage(state.page, pageCount(agents.length, pageSize)) });
+    set({ ...extra, agents, page: clampPage(state.page, pageCount(agents.length, size())) });
   };
 
   const store: AgentStore = {
@@ -61,11 +69,15 @@ export function createAgentStore(opts: {
       };
     },
     setPage(next) {
-      set({ page: clampPage(next, pageCount(state.agents.length, pageSize)) });
+      set({ page: clampPage(next, pageCount(state.agents.length, size())) });
     },
     nextPage() {
-      const pages = pageCount(state.agents.length, pageSize);
+      const pages = pageCount(state.agents.length, size());
       set({ page: (state.page + 1) % pages });
+    },
+    // Re-clamp the current page after the slot count (page size) changes.
+    repage() {
+      recompute();
     },
     togglePin(paneId) {
       pinned = pinned.includes(paneId)

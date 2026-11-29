@@ -7,32 +7,102 @@ export type RunFn = (cmd: string, args: string[]) => Promise<string>;
 // is a fixed macOS system binary).
 const OSASCRIPT = "/usr/bin/osascript";
 
-// AppleScript application name the host terminal answers to. iTerm2 responds to
-// "iTerm". Override via HERDR_DECK_TERMINAL_APP when herdr runs in another
-// terminal (e.g. "Terminal", "Ghostty", "WezTerm").
-export const DEFAULT_TERMINAL_APP = "iTerm";
+// AppleScript application name the host terminal answers to on macOS. iTerm2
+// responds to "iTerm". On Linux the value is matched against window titles by
+// wmctrl/xdotool instead. Override via HERDR_DECK_TERMINAL_APP.
+export const DEFAULT_MAC_TERMINAL_APP = "iTerm";
+export const DEFAULT_LINUX_TERMINAL_APP = "Ghostty";
+
+export function defaultTerminalApp(platform: NodeJS.Platform = process.platform): string {
+  return platform === "darwin" ? DEFAULT_MAC_TERMINAL_APP : DEFAULT_LINUX_TERMINAL_APP;
+}
 
 const defaultRun: RunFn = (cmd, args) =>
   new Promise((resolve, reject) => {
     execFile(cmd, args, { timeout: 4000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) reject(new Error(`${cmd} ${args.join(" ")} failed: ${stderr || err.message}`));
-      else resolve(stdout);
+      if (err) {
+        // Preserve errno (e.g. ENOENT) so callers can tell "tool missing" apart
+        // from "tool ran but the window was not found".
+        const wrapped = new Error(`${cmd} ${args.join(" ")} failed: ${stderr || err.message}`) as NodeJS.ErrnoException;
+        wrapped.code = (err as NodeJS.ErrnoException).code;
+        reject(wrapped);
+      } else {
+        resolve(stdout);
+      }
     });
   });
 
 export type TerminalActivator = { activate(): Promise<void> };
+
+type Tool = "unknown" | "wmctrl" | "xdotool" | "none";
+
+function isMissing(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: unknown }).code === "ENOENT";
+}
 
 // Bring the host terminal app to the foreground. `activate` is idempotent: if the
 // app is already frontmost it is a no-op, so this can be called on every focus
 // without a separate "is it focused?" check. Focusing a herdr pane only switches
 // the pane *inside* herdr; raising the GUI app is what puts it on screen when the
 // terminal was in the background.
-export function createTerminalActivator(opts: { run?: RunFn; app?: string } = {}): TerminalActivator {
+//
+// macOS: AppleScript via osascript (fixed system binary).
+// Linux: wmctrl, falling back to xdotool, matched by window title. On Wayland
+// these X11 tools may not be able to raise a window; a missing tool is treated
+// as "feature unavailable" and never retried, so failures stay quiet.
+export function createTerminalActivator(
+  opts: { run?: RunFn; app?: string; platform?: NodeJS.Platform } = {},
+): TerminalActivator {
   const run = opts.run ?? defaultRun;
-  const app = opts.app ?? DEFAULT_TERMINAL_APP;
+  const platform = opts.platform ?? process.platform;
+  const configured = opts.app?.trim();
+  const app = configured ? configured : defaultTerminalApp(platform);
+
+  if (platform === "darwin") {
+    return {
+      async activate() {
+        await run(OSASCRIPT, ["-e", `tell application "${app}" to activate`]);
+      },
+    };
+  }
+
+  if (platform !== "linux" || app === "") {
+    return { async activate() {} };
+  }
+
+  let tool: Tool = "unknown";
+
+  const wmctrl = (): Promise<string> => run("wmctrl", ["-a", app]);
+  const xdotool = (): Promise<string> => run("xdotool", ["search", "--name", app, "windowactivate"]);
+
   return {
     async activate() {
-      await run(OSASCRIPT, ["-e", `tell application "${app}" to activate`]);
+      if (tool === "none") return;
+      if (tool === "wmctrl") {
+        await wmctrl();
+        return;
+      }
+      if (tool === "xdotool") {
+        await xdotool();
+        return;
+      }
+      // First call: probe which tool exists. A non-ENOENT failure means the tool
+      // ran (window not found, no display, ...) and is reported to the caller.
+      try {
+        await wmctrl();
+        tool = "wmctrl";
+        return;
+      } catch (e) {
+        if (!isMissing(e)) throw e;
+      }
+      try {
+        await xdotool();
+        tool = "xdotool";
+        return;
+      } catch (e) {
+        if (!isMissing(e)) throw e;
+      }
+      tool = "none";
     },
   };
 }

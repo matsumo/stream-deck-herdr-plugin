@@ -10,6 +10,7 @@ import { createSshTunnel, type Tunnel } from "./herdr/tunnel";
 import { detectFlips } from "./core/transitions";
 import { labelFor } from "./core/agents";
 import type { Agent } from "./core/agents";
+import { PAGE_SIZE } from "./core/pagination";
 
 // Plugin-wide connection settings (set from any Agent Slot property inspector).
 // Empty sshTarget = talk to the herdr server on this machine (the default).
@@ -20,13 +21,33 @@ streamDeck.logger.setLevel("info");
 let tunnel: Tunnel | null = null;
 
 // In remote mode every herdr CLI call targets the SSH-forwarded socket.
-const herdr = createHerdrClient({ socketPath: () => tunnel?.localSocket });
-// undefined app → default (iTerm); set HERDR_DECK_TERMINAL_APP to override.
+// HERDR_DECK_HERDR_BIN overrides the CLI binary when `herdr` is not on PATH.
+const herdr = createHerdrClient({
+  bin: process.env.HERDR_DECK_HERDR_BIN,
+  socketPath: () => tunnel?.localSocket,
+});
+// Undefined app → platform default (macOS: iTerm, Linux: Ghostty); set
+// HERDR_DECK_TERMINAL_APP to override. On Linux the value is a window name.
 const terminal = createTerminalActivator({ app: process.env.HERDR_DECK_TERMINAL_APP });
-const store = createAgentStore({ fetchAgents: () => herdr.listAgents() });
 
-const slot = new AgentSlotAction(store, herdr, terminal);
-const pager = new PagerAction(store, herdr, terminal);
+// Slots per page follow the placed keys: a Mini (slots 0–4) pages by 5, an MK.2
+// with eight slots (0–7) pages by 8. Before the first key appears we assume the
+// Mini layout.
+let slotCount = PAGE_SIZE;
+const store = createAgentStore({ fetchAgents: () => herdr.listAgents(), pageSize: () => slotCount });
+
+const slot = new AgentSlotAction(
+  store,
+  herdr,
+  terminal,
+  () => slotCount,
+  (next) => {
+    if (next <= 0 || next === slotCount) return;
+    slotCount = next;
+    store.repage();
+  },
+);
+const pager = new PagerAction(store, herdr, terminal, () => slotCount);
 
 let prevAgents: Agent[] | null = null;
 

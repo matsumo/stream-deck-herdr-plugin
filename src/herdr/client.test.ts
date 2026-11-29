@@ -1,6 +1,7 @@
 // src/herdr/client.test.ts
 import { test, expect } from "bun:test";
-import { createHerdrClient, type RunFn } from "./client";
+import os from "node:os";
+import { createHerdrClient, extraPathDirs, type RunFn } from "./client";
 import fixture from "../../tests/fixtures/agent-list.json";
 
 test("listAgents runs `herdr agent list` and returns the agents array", async () => {
@@ -44,6 +45,16 @@ test("socketPath getter targets the CLI via HERDR_SOCKET_PATH", async () => {
   sock = "/tmp/fwd.sock";
   await client.focus("w1:p1");
   expect(envs).toEqual([undefined, { HERDR_SOCKET_PATH: "/tmp/fwd.sock" }]);
+});
+
+test("extraPathDirs adds Linux user and system bin dirs", () => {
+  const dirs = extraPathDirs("linux");
+  expect(dirs[0]).toBe(`${os.homedir()}/.local/bin`);
+  expect(dirs).toContain("/usr/bin");
+});
+
+test("extraPathDirs keeps Homebrew dirs on macOS", () => {
+  expect(extraPathDirs("darwin")).toEqual(["/opt/homebrew/bin", "/usr/local/bin"]);
 });
 
 test("notify runs `herdr notification show` with body + sound", async () => {

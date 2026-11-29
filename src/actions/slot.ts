@@ -31,25 +31,40 @@ export class AgentSlotAction extends SingletonAction<SlotSettings> {
     private readonly store: AgentStore,
     private readonly herdr: HerdrClient,
     private readonly terminal: TerminalActivator,
+    // Slots per page, derived from the placed keys (Mini 5, MK.2 8, ...).
+    private readonly getPageSize: () => number = () => PAGE_SIZE,
+    // Notifies the plugin when the highest configured slot index changes.
+    private readonly onLayoutChange: (slotCount: number) => void = () => {},
   ) {
     super();
+  }
+
+  #updateLayout(): void {
+    let highest = -1;
+    this.#slots.forEach((index) => {
+      if (index > highest) highest = index;
+    });
+    this.onLayoutChange(highest + 1);
   }
 
   override onWillAppear(ev: WillAppearEvent<SlotSettings>): void {
     this.#slots.set(ev.action.id, Number(ev.payload.settings.slotIndex ?? 0));
     this.#displays.set(ev.action.id, ev.payload.settings.display ?? "project");
+    this.#updateLayout();
     this.renderAll();
   }
 
   override onDidReceiveSettings(ev: DidReceiveSettingsEvent<SlotSettings>): void {
     this.#slots.set(ev.action.id, Number(ev.payload.settings.slotIndex ?? 0));
     this.#displays.set(ev.action.id, ev.payload.settings.display ?? "project");
+    this.#updateLayout();
     this.renderAll();
   }
 
   override onWillDisappear(ev: WillDisappearEvent<SlotSettings>): void {
     this.#slots.delete(ev.action.id);
     this.#displays.delete(ev.action.id);
+    this.#updateLayout();
   }
 
   override onKeyDown(ev: KeyDownEvent<SlotSettings>): void {
@@ -61,7 +76,7 @@ export class AgentSlotAction extends SingletonAction<SlotSettings> {
     this.#pressStart.delete(ev.action.id);
     const index = Number(ev.payload.settings.slotIndex ?? 0);
     const { agents, page } = this.store.getState();
-    const agent = pageSlice(agents, page, PAGE_SIZE)[index];
+    const agent = pageSlice(agents, page, this.getPageSize())[index];
     if (!agent) return;
     const longPress = start !== undefined && Date.now() - start >= LONG_PRESS_MS;
     if (longPress) {
@@ -92,7 +107,7 @@ export class AgentSlotAction extends SingletonAction<SlotSettings> {
   // Flash the key currently showing this agent, if it is on the visible page.
   flash(paneId: string): void {
     const { agents, page } = this.store.getState();
-    const visible = pageSlice(agents, page, PAGE_SIZE);
+    const visible = pageSlice(agents, page, this.getPageSize());
     this.actions.forEach((a) => {
       if (!a.isKey()) return;
       const index = this.#slots.get(a.id) ?? 0;
@@ -102,7 +117,7 @@ export class AgentSlotAction extends SingletonAction<SlotSettings> {
 
   renderAll(): void {
     const { agents, page } = this.store.getState();
-    const visible = pageSlice(agents, page, PAGE_SIZE);
+    const visible = pageSlice(agents, page, this.getPageSize());
     this.actions.forEach((a) => {
       if (!a.isKey()) return;
       const index = this.#slots.get(a.id) ?? 0;

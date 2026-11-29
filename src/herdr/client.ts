@@ -1,14 +1,36 @@
 // src/herdr/client.ts
 import { execFile } from "node:child_process";
+import os from "node:os";
 import type { RawAgent } from "../core/agents";
 
 export type RunFn = (cmd: string, args: string[], extraEnv?: Record<string, string>) => Promise<string>;
 
-// Stream Deck launches the plugin with a minimal PATH; ensure Homebrew is reachable.
-// Prepend (not append): prefers the known-good Homebrew binary and avoids a leading
-// colon when PATH is empty, which would otherwise put CWD first and let a malicious
-// `herdr` in the working directory run ahead of the real one.
-const PATH_EXTRA = "/opt/homebrew/bin:/usr/local/bin";
+// Elgato Stream Deck / OpenDeck launch the plugin with a minimal PATH, so add the
+// usual install dirs for the host OS. Prepend (not append): prefers the
+// known-good binary and avoids a leading colon when PATH is empty, which would
+// otherwise put CWD first and let a malicious `herdr` in the working directory
+// run ahead of the real one.
+export function extraPathDirs(platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === "darwin") return ["/opt/homebrew/bin", "/usr/local/bin"];
+  if (platform === "linux") {
+    return [
+      `${os.homedir()}/.local/bin`, // typical `herdr` install location
+      "/usr/local/bin",
+      "/usr/bin",
+      "/bin",
+      "/snap/bin",
+    ];
+  }
+  return [];
+}
+
+function buildPath(platform: NodeJS.Platform = process.platform): string {
+  const existing = process.env.PATH ?? "";
+  const extra = extraPathDirs(platform).join(":");
+  // Never emit leading/trailing/empty entries: an empty PATH segment means CWD.
+  if (!extra) return existing;
+  return existing ? `${extra}:${existing}` : extra;
+}
 
 // Shared promisified execFile (also used by the ssh tunnel): no shell, stderr
 // folded into the rejection message.
@@ -32,7 +54,7 @@ export function execText(
 
 const defaultRun: RunFn = (cmd, args, extraEnv) =>
   execText(cmd, args, {
-    env: { ...process.env, PATH: `${PATH_EXTRA}:${process.env.PATH ?? ""}`, ...extraEnv },
+    env: { ...process.env, PATH: buildPath(), ...extraEnv },
   });
 
 export type NotifyOpts = { body?: string; sound?: "none" | "done" | "request" };
@@ -51,7 +73,7 @@ export function createHerdrClient(
   opts: { run?: RunFn; bin?: string; socketPath?: () => string | undefined } = {},
 ): HerdrClient {
   const baseRun = opts.run ?? defaultRun;
-  const bin = opts.bin ?? "herdr";
+  const bin = opts.bin?.trim() ? opts.bin.trim() : "herdr";
   const run: (cmd: string, args: string[]) => Promise<string> = (cmd, args) => {
     const sock = opts.socketPath?.();
     return baseRun(cmd, args, sock !== undefined ? { HERDR_SOCKET_PATH: sock } : undefined);

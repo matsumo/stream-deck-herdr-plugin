@@ -63,6 +63,20 @@ test("orderForDisplay puts pinned first in pin order, keeps pinned idle visible"
   expect(orderForDisplay(all, ["gone"]).map((a) => a.paneId)).toEqual(["w1:p1", "w1:p3"]);
 });
 
+test("orderForDisplay falls back to idle agents when nothing else is visible", () => {
+  const all = normalize([
+    { agent: "a", agent_status: "idle", cwd: "/a", pane_id: "w1:p1", workspace_id: "w1" },
+    { agent: "b", agent_status: "idle", cwd: "/b", pane_id: "w1:p2", workspace_id: "w1" },
+  ] as RawAgent[]);
+  expect(orderForDisplay(all, []).map((a) => a.paneId)).toEqual(["w1:p1", "w1:p2"]);
+  // Once one agent needs attention, idle agents are hidden again.
+  const mixed = normalize([
+    { agent: "a", agent_status: "idle", cwd: "/a", pane_id: "w1:p1", workspace_id: "w1" },
+    { agent: "b", agent_status: "working", cwd: "/b", pane_id: "w1:p2", workspace_id: "w1" },
+  ] as RawAgent[]);
+  expect(orderForDisplay(mixed, []).map((a) => a.paneId)).toEqual(["w1:p2"]);
+});
+
 test("labelFor uses cwd basename, truncates, disambiguates duplicates", () => {
   const agents = normalize(raw);
   const lmms = agents.find((a) => a.paneId === "w7:p2")!;
