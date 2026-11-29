@@ -52,30 +52,30 @@ export function normalize(raw: RawAgent[]): Agent[] {
     );
 }
 
-// Statuses worth a slot on the deck. Idle agents are intentionally hidden —
-// they need no attention and would otherwise consume the limited keys.
+// Active agents only. The deck still shows idle agents (after these), but this
+// helper is useful when a caller wants to count or iterate attention-worthy ones.
 export function visibleAgents(agents: Agent[]): Agent[] {
   return agents.filter((a) => a.status !== "idle");
 }
 
 // Display order for the deck: pinned agents first, in pin order (so the first
 // pin lands on slot 1, the second next to it, …), kept visible even when idle;
-// then the rest with idle agents hidden. `pinned` is a list of paneIds; stale
-// pins (agent gone) are skipped.
+// then active agents; then idle agents last. `pinned` is a list of paneIds;
+// stale pins (agent gone) are skipped.
 //
-// Fallback: if that would leave the deck completely empty (nothing pinned and
-// every agent idle), show the idle agents instead. An all-idle fleet is common
-// (e.g. just after starting herdr) and an all-black deck looks broken.
+// Idle agents are shown (after active ones) so placed keys never sit black:
+// with a multi-row deck there are usually more slots than busy agents, and a
+// key that is empty until the agent wakes up looks broken. Ordering active
+// agents first still keeps the important ones on the earliest slots/pages.
 export function orderForDisplay(all: Agent[], pinned: string[]): Agent[] {
   const pinnedSet = new Set(pinned);
   const pinnedAgents = pinned
     .map((id) => all.find((a) => a.paneId === id))
     .filter((a): a is Agent => a !== undefined);
-  const rest = visibleAgents(all.filter((a) => !pinnedSet.has(a.paneId)));
-  if (pinnedAgents.length === 0 && rest.length === 0) {
-    return all.filter((a) => !pinnedSet.has(a.paneId));
-  }
-  return [...pinnedAgents, ...rest];
+  const rest = all.filter((a) => !pinnedSet.has(a.paneId));
+  const active = rest.filter((a) => a.status !== "idle");
+  const idle = rest.filter((a) => a.status === "idle");
+  return [...pinnedAgents, ...active, ...idle];
 }
 
 function basename(path: string): string {

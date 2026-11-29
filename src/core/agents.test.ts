@@ -45,7 +45,7 @@ test("visibleAgents drops idle agents and keeps the rest in order", () => {
   ]);
 });
 
-test("orderForDisplay puts pinned first in pin order, keeps pinned idle visible", () => {
+test("orderForDisplay puts pinned first, then active, then idle agents", () => {
   const all = normalize([
     { agent: "a", agent_status: "working", cwd: "/a", pane_id: "w1:p1", workspace_id: "w1" },
     { agent: "b", agent_status: "idle", cwd: "/b", pane_id: "w1:p2", workspace_id: "w1" },
@@ -57,24 +57,24 @@ test("orderForDisplay puts pinned first in pin order, keeps pinned idle visible"
     "w1:p1",
     "w1:p3",
   ]);
-  // no pins: idle dropped, rest keeps order
-  expect(orderForDisplay(all, []).map((a) => a.paneId)).toEqual(["w1:p1", "w1:p3"]);
+  // no pins: active agents keep order, idle p2 moves to the end (still shown)
+  expect(orderForDisplay(all, []).map((a) => a.paneId)).toEqual(["w1:p1", "w1:p3", "w1:p2"]);
   // stale pin (agent gone) is skipped
-  expect(orderForDisplay(all, ["gone"]).map((a) => a.paneId)).toEqual(["w1:p1", "w1:p3"]);
+  expect(orderForDisplay(all, ["gone"]).map((a) => a.paneId)).toEqual(["w1:p1", "w1:p3", "w1:p2"]);
 });
 
-test("orderForDisplay falls back to idle agents when nothing else is visible", () => {
+test("orderForDisplay shows idle agents after active ones", () => {
   const all = normalize([
     { agent: "a", agent_status: "idle", cwd: "/a", pane_id: "w1:p1", workspace_id: "w1" },
     { agent: "b", agent_status: "idle", cwd: "/b", pane_id: "w1:p2", workspace_id: "w1" },
   ] as RawAgent[]);
   expect(orderForDisplay(all, []).map((a) => a.paneId)).toEqual(["w1:p1", "w1:p2"]);
-  // Once one agent needs attention, idle agents are hidden again.
+  // Active agents come first; idle ones remain visible behind them.
   const mixed = normalize([
     { agent: "a", agent_status: "idle", cwd: "/a", pane_id: "w1:p1", workspace_id: "w1" },
     { agent: "b", agent_status: "working", cwd: "/b", pane_id: "w1:p2", workspace_id: "w1" },
   ] as RawAgent[]);
-  expect(orderForDisplay(mixed, []).map((a) => a.paneId)).toEqual(["w1:p2"]);
+  expect(orderForDisplay(mixed, []).map((a) => a.paneId)).toEqual(["w1:p2", "w1:p1"]);
 });
 
 test("labelFor uses cwd basename, truncates, disambiguates duplicates", () => {

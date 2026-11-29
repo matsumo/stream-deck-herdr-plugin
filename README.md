@@ -29,8 +29,8 @@ agent that's waiting on you.
 - **Active notifications.** When an agent flips to `blocked` or `done` you get a
   herdr notification with a sound (`request` / `done`) and the key flashes — even
   when you're not looking at the deck.
-- **Idle agents are hidden** so the deck only shows agents that matter. When
-  every agent is idle, they are shown instead so the deck is never all-black.
+- **Active agents first.** Working/blocked/done agents get the earliest slots;
+  idle agents are still shown after them, so placed keys don't sit black.
 - **Instant updates.** Refreshes on herdr socket events (push), with a slow
   safety-net poll as a backstop — no busy 1-second polling.
 
@@ -41,7 +41,7 @@ agent that's waiting on you.
 | working  | orange     | ●     | running now        |
 | blocked  | red        | ▲     | wants you          |
 | done      | green      | ✓     | finished, unseen   |
-| idle     | grey       | ○     | waiting (hidden unless all idle) |
+| idle     | grey       | ○     | waiting (shown after active) |
 | unknown  | near-black | ·     | —                  |
 | empty    | black      |       | no agent in slot   |
 
@@ -216,7 +216,7 @@ restart needed.
 | Verify works only after a passphrase prompt | Passphrase-protected key. Either strip it (`ssh-keygen -p`, empty new passphrase) or load it into the agent (`ssh-add`; on macOS add `--apple-use-keychain` + `UseKeychain yes` in `~/.ssh/config`). |
 | Verify prints extra text before `ok` | Harmless — the plugin tolerates shell-rc noise. |
 | Keys stay blank in remote mode | Check the plugin log (`~/Library/Logs/ElgatoStreamDeck/` on macOS, `~/.local/share/opendeck/logs/plugins/` on Linux; plugin has debug enabled) for `herdr connection:` and `tunnel:` lines — they name the failing step. |
-| Keys go blank when an agent finishes | Idle agents are hidden while other agents are active. Long-press to pin one; when every agent is idle they are all shown. |
+| Keys go blank when an agent finishes | Not expected: idle agents are shown after active ones. Long-press an idle agent to pin it to the front. |
 
 ### How it works
 

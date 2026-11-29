@@ -52,8 +52,8 @@ export function createAgentStore(opts: {
     state = { ...state, ...next };
     emit();
   };
-  // Re-derive the displayed list (pinned-first, idle hidden) from the current
-  // raw list + pins, clamping the page to the new length.
+  // Re-derive the displayed list (pinned-first, then active, then idle) from
+  // the current raw list + pins, clamping the page to the new length.
   const recompute = (extra: Partial<StoreState> = {}) => {
     const agents = orderForDisplay(allAgents, pinned);
     set({ ...extra, agents, page: clampPage(state.page, pageCount(agents.length, size())) });
