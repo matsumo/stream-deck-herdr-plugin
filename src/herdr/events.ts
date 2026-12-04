@@ -53,7 +53,16 @@ export function createRelevanceFilter(): (line: string) => boolean {
     }
     const { event, data } = (msg ?? {}) as {
       event?: unknown;
-      data?: { pane_id?: unknown; pane?: { pane_id?: unknown; agent?: unknown; agent_status?: unknown; cwd?: unknown } };
+      data?: {
+        pane_id?: unknown;
+        pane?: {
+          pane_id?: unknown;
+          agent?: unknown;
+          agent_status?: unknown;
+          cwd?: unknown;
+          foreground_cwd?: unknown;
+        };
+      };
     };
     if (typeof event !== "string") return true; // subscribe acks, errors, unknown shapes
     if (event === "pane_closed" || event === "pane_exited") {
@@ -65,7 +74,12 @@ export function createRelevanceFilter(): (line: string) => boolean {
     const pane = data?.pane;
     const id = pane?.pane_id;
     if (typeof id !== "string") return true;
-    const fingerprint = `${String(pane?.agent ?? "")}|${String(pane?.agent_status ?? "")}|${String(pane?.cwd ?? "")}`;
+    // Include foreground_cwd too: the deck's Project label now follows it, so a
+    // foreground cwd change must trigger a refresh even when the pane cwd is
+    // unchanged.
+    const fingerprint =
+      `${String(pane?.agent ?? "")}|${String(pane?.agent_status ?? "")}|` +
+      `${String(pane?.cwd ?? "")}|${String(pane?.foreground_cwd ?? "")}`;
     if (seen.get(id) === fingerprint) return false;
     seen.set(id, fingerprint);
     return true;

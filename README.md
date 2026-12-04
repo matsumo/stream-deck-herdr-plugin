@@ -144,11 +144,29 @@ Stream Deck Mini (5 slots + pager):
   shows one agent.
   - *Short press* → focus that agent's pane + raise the terminal.
   - *Long press* → pin/unpin the agent.
+  - **Display** → `Project` labels the agent with the basename of its foreground
+    process's working directory (`foreground_cwd`, falling back to the pane
+    `cwd`). `Terminal title` uses the terminal title instead.
 - **Pager** — jumps to the next agent needing attention, or pages the grid when
   none do. Pages hold as many agents as you have Agent Slot keys.
 
 Prefer a flat, no-paging layout? Place eight **Agent Slot** keys (`slotIndex`
 0–7) on an MK.2 (or five, `0–4`, on a Mini) and skip the pager.
+
+### Opening the Property Inspector (PI)
+
+The Property Inspector is the settings panel for an action — "PI" is the Stream
+Deck SDK name for it. For this plugin it is `ui/slot.html`, where you set
+**Slot**, **Display**, and the global **SSH remote** / **Remote socket** fields.
+
+- **OpenDeck (Linux):** open the OpenDeck window, select the profile that holds
+  the keys (e.g. **Herdr**), then **left-click** an Agent Slot key in the app.
+  The PI opens on the side. Always click the key in the on-screen app to edit
+  settings; clicking the physical key on the deck just presses it.
+- **Elgato Stream Deck (macOS):** select the Agent Slot key in the app; the
+  settings panel appears on the right.
+- If nothing appears, check that the key is selected in the correct profile and
+  that the plugin is enabled under Settings → Plugins.
 
 ## Remote herdr over SSH
 
@@ -191,7 +209,8 @@ versions compatible.
 
 ### 2. Point the plugin at the box
 
-1. Open any **Agent Slot** key's Property Inspector.
+1. Open any **Agent Slot** key's Property Inspector (see *Opening the Property
+   Inspector* above).
 2. Set **SSH remote** to the target from step 1 (`me@agentbox`, or the
    `agentbox` alias). These settings are global — set once, applies to every
    key.

@@ -71,11 +71,20 @@ test("relevance filter: acks and lifecycle events always refresh", () => {
 
 test("relevance filter: pane_updated refreshes only when agent/status/cwd change", () => {
   const relevant = createRelevanceFilter();
-  const base = { pane_id: "w1:p1", agent: "claude", agent_status: "working", cwd: "/p", terminal_title: "t1" };
+  const base = {
+    pane_id: "w1:p1",
+    agent: "claude",
+    agent_status: "working",
+    cwd: "/p",
+    foreground_cwd: "/p",
+    terminal_title: "t1",
+  };
   expect(relevant(updated(base))).toBe(true); // first sighting
   expect(relevant(updated({ ...base, terminal_title: "t2", scroll: 5 }))).toBe(false); // noise
   expect(relevant(updated({ ...base, agent_status: "blocked" }))).toBe(true); // status flip
   expect(relevant(updated({ ...base, agent_status: "blocked" }))).toBe(false);
+  expect(relevant(updated({ ...base, foreground_cwd: "/other" }))).toBe(true); // project label moved
+  expect(relevant(updated({ ...base, foreground_cwd: "/other" }))).toBe(false);
   expect(relevant(updated({ ...base, pane_id: "w2:p1" }))).toBe(true); // other pane tracked separately
 });
 

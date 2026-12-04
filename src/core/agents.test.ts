@@ -28,6 +28,17 @@ test("normalize coerces unknown status and drops entries without pane_id", () =>
   expect(agents[0].status).toBe("unknown");
 });
 
+test("normalize prefers foreground_cwd over the pane cwd", () => {
+  const agents = normalize([
+    { agent: "x", agent_status: "working", cwd: "/pane/a", foreground_cwd: "/fg/b", pane_id: "w1:p1", workspace_id: "w1" },
+    { agent: "y", agent_status: "working", cwd: "/pane/c", foreground_cwd: "   ", pane_id: "w1:p2", workspace_id: "w1" },
+    { agent: "z", agent_status: "working", cwd: "/pane/d", pane_id: "w1:p3", workspace_id: "w1" },
+  ] as RawAgent[]);
+  expect(agents.find((a) => a.paneId === "w1:p1")!.cwd).toBe("/fg/b");
+  expect(agents.find((a) => a.paneId === "w1:p2")!.cwd).toBe("/pane/c");
+  expect(agents.find((a) => a.paneId === "w1:p3")!.cwd).toBe("/pane/d");
+});
+
 test("visibleAgents drops idle agents and keeps the rest in order", () => {
   const agents = normalize([
     { agent: "x", agent_status: "idle", cwd: "/a", pane_id: "w1:p1", workspace_id: "w1" },
@@ -75,6 +86,20 @@ test("orderForDisplay shows idle agents after active ones", () => {
     { agent: "b", agent_status: "working", cwd: "/b", pane_id: "w1:p2", workspace_id: "w1" },
   ] as RawAgent[]);
   expect(orderForDisplay(mixed, []).map((a) => a.paneId)).toEqual(["w1:p2", "w1:p1"]);
+});
+
+test("labelFor project mode uses the foreground cwd basename", () => {
+  const agents = normalize([
+    {
+      agent: "x",
+      agent_status: "working",
+      cwd: "/pane/shell",
+      foreground_cwd: "/work/actual-project",
+      pane_id: "w1:p1",
+      workspace_id: "w1",
+    },
+  ] as RawAgent[]);
+  expect(labelFor(agents[0], agents)).toBe("actual-project");
 });
 
 test("labelFor uses cwd basename, truncates, disambiguates duplicates", () => {

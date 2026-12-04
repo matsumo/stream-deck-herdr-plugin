@@ -5,6 +5,7 @@ export type RawAgent = {
   agent?: string;
   agent_status?: string;
   cwd?: string;
+  foreground_cwd?: string;
   focused?: boolean;
   pane_id?: string;
   workspace_id?: string;
@@ -30,10 +31,15 @@ function toAgent(r: RawAgent): Agent | null {
     typeof r.agent_status === "string" && KNOWN.has(r.agent_status)
       ? (r.agent_status as AgentStatus)
       : "unknown";
+  // Prefer the foreground process's cwd (the agent itself): it is where the
+  // agent is actually working, which can differ from the pane shell's cwd when
+  // the agent was resumed or chdir'd elsewhere. Fall back to the pane cwd.
+  const fg = typeof r.foreground_cwd === "string" ? r.foreground_cwd : "";
+  const paneCwd = typeof r.cwd === "string" ? r.cwd : "";
   return {
     name: typeof r.agent === "string" ? r.agent : "agent",
     status,
-    cwd: typeof r.cwd === "string" ? r.cwd : "",
+    cwd: fg.trim() ? fg : paneCwd,
     paneId: r.pane_id,
     workspaceId: typeof r.workspace_id === "string" ? r.workspace_id : "",
     focused: r.focused === true,
